@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/railforge/topik/main/assets/topik-logo.png" alt="topik logo" width="200"/>
+  <img src="https://raw.githubusercontent.com/railforge/topik/refactor-macros/assets/topik-typed.png" alt="topik logo" width="200"/>
 </p>
 
 You know your topics. Now your compiler can too.
