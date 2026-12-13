@@ -92,11 +92,13 @@ pub fn generate(input: TopicInput) -> TokenStream {
     });
 
     let builder_pattern_segments = segments.iter().map(|seg| match seg {
-        SegmentKind::Literal(lit) => quote! { #lit.to_string() },
+        SegmentKind::Literal(lit) => quote! {
+            ::std::borrow::Cow::Borrowed(#lit)
+        },
         SegmentKind::Dynamic(ident) => quote! {
             match &self.#ident {
-                Some(v) => ::topik::segment::Segment::render(v).into_owned(),
-                None => P::SINGLE_WILDCARD.to_string(),
+                Some(v) => ::topik::segment::Segment::render(v),
+                None => ::std::borrow::Cow::Borrowed(P::SINGLE_WILDCARD),
             }
         },
     });
@@ -118,10 +120,12 @@ pub fn generate(input: TopicInput) -> TokenStream {
 
         impl ::topik::__private::SubscribeBuilder for #builder_name {
             fn build_pattern<P: ::topik::syntax::TopicSyntax>(&self) -> String {
+                let mut sep_buf = [0u8; 4];
+                let sep = P::SEPARATOR.encode_utf8(&mut sep_buf);
                 [
                     #(#builder_pattern_segments,)*
                 ]
-                .join(&P::SEPARATOR.to_string())
+                .join(sep)
             }
         }
 
@@ -138,13 +142,12 @@ pub fn generate(input: TopicInput) -> TokenStream {
             type SubscribeBuilder = #builder_name;
 
             fn render<P: ::topik::syntax::TopicSyntax>(&self) -> String {
+                let mut sep_buf = [0u8; 4];
+                let sep = P::SEPARATOR.encode_utf8(&mut sep_buf);
                 [
                     #(#render_segments,)*
                 ]
-                .iter()
-                .map(|s| s.as_ref())
-                .collect::<Vec<&str>>()
-                .join(&P::SEPARATOR.to_string())
+                .join(sep)
             }
 
             fn parse<P: ::topik::syntax::TopicSyntax>(
