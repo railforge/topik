@@ -14,6 +14,7 @@ pub fn generate(input: TopicInput) -> TokenStream {
 
     let fields = &input.fields;
     let segments = &input.segments;
+    let segment_count = segments.len();
 
     let key_fields = fields.iter().map(|f| {
         let fname = &f.name;
@@ -154,6 +155,16 @@ pub fn generate(input: TopicInput) -> TokenStream {
                 topic: &str
             ) -> Result<Self::Key, ::topik::TopikError> {
                 let parts: Vec<&str> = topic.split(P::SEPARATOR).collect();
+                if parts.len() != #segment_count {
+                    return Err(::topik::TopikError::ParseError {
+                        topic: topic.to_string(),
+                        reason: ::std::format!(
+                            "expected {} segments, found {}",
+                            #segment_count,
+                            parts.len()
+                        ),
+                    });
+                }
                 #(#parse_stmts)*
                 Ok(#key_name {
                     #(#key_field_names,)*

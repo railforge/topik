@@ -24,6 +24,13 @@ pub struct TopicField {
 }
 
 pub fn parse_topic_input(input: DeriveInput) -> Result<TopicInput> {
+    if !input.generics.params.is_empty() {
+        return Err(Error::new_spanned(
+            &input.generics.params,
+            "Topic does not support generics or lifetimes",
+        ));
+    }
+
     let name = input.ident.clone();
 
     let fields = match &input.data {
@@ -86,6 +93,7 @@ pub fn parse_topic_input(input: DeriveInput) -> Result<TopicInput> {
     let payload =
         payload.ok_or_else(|| Error::new_spanned(&name, "one field must be marked #[payload]"))?;
 
+    // check if every dynamic segment names a field
     for segment in &segments {
         if let SegmentKind::Dynamic(ident) = segment {
             let exists = topic_fields.iter().any(|f| f.name == *ident);
@@ -95,6 +103,19 @@ pub fn parse_topic_input(input: DeriveInput) -> Result<TopicInput> {
                     format!("segment '{}' does not match any field on the struct", ident),
                 ));
             }
+        }
+    }
+
+    // check if every non-payload field has a segment
+    for f in &topic_fields {
+        let used = segments
+            .iter()
+            .any(|s| matches!(s, SegmentKind::Dynamic(ident) if *ident == f.name));
+        if !used {
+            return Err(Error::new_spanned(
+                &f.name,
+                format!("field '{}' is neither a segment nor #[payload]", f.name),
+            ));
         }
     }
 
@@ -120,6 +141,9 @@ fn parse_topic_attrs(attrs: &[Attribute], _span: &Ident) -> Result<TopicAttrs> {
 
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("segments") {
+                if segments.is_some() {
+                    return Err(meta.error("segments(...) specified more than once"));
+                }
                 let content;
                 syn::parenthesized!(content in meta.input);
                 segments = Some(parse_segments(&content)?);
@@ -164,9 +188,19 @@ fn parse_segments(input: ParseStream) -> Result<Vec<SegmentKind>> {
     while !input.is_empty() {
         if input.peek(LitStr) {
             let lit: LitStr = input.parse()?;
+            validate_literal(&lit)?;
             segments.push(SegmentKind::Literal(lit.value()));
         } else if input.peek(Ident) {
             let ident: Ident = input.parse()?;
+            if segments
+                .iter()
+                .any(|s| matches!(s, SegmentKind::Dynamic(prev) if *prev == ident))
+            {
+                return Err(Error::new_spanned(
+                    &ident,
+                    format!("field '{ident}' appears more than once in segments(...)"),
+                ));
+            }
             segments.push(SegmentKind::Dynamic(ident));
         } else {
             return Err(input.error("expected a string literal or field name in segments(...)"));
@@ -182,6 +216,26 @@ fn parse_segments(input: ParseStream) -> Result<Vec<SegmentKind>> {
     }
 
     Ok(segments)
+}
+
+fn validate_literal(lit: &LitStr) -> Result<()> {
+    let value = lit.value();
+    if value.is_empty() {
+        return Err(Error::new_spanned(lit, "literal segments cannot be empty"));
+    }
+    if let Some(c) = value
+        .chars()
+        .find(|c| matches!(c, '/' | '.' | ':' | '+' | '#' | '*' | '>') || c.is_whitespace())
+    {
+        return Err(Error::new_spanned(
+            lit,
+            format!(
+                "literal segment '{value}' contains reserved character '{c}' \
+                 (separators and wildcards are protocol-reserved)"
+            ),
+        ));
+    }
+    Ok(())
 }
 
 pub struct TopicEnumInput {

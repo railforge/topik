@@ -183,3 +183,23 @@ fn i128_min_round_trips() {
     let rendered = v.render();
     assert_eq!(<i128 as Segment>::parse(&rendered).unwrap(), v);
 }
+
+#[test]
+fn parse_rejects_trailing_segments() {
+    let err = DeviceState::parse::<Mqtt>("device/1/active/1/extra").unwrap_err();
+    match err {
+        topik_core::TopikError::ParseError { reason, .. } => {
+            assert!(
+                reason.contains("expected 4 segments"),
+                "unexpected reason: {reason}"
+            );
+        }
+        other => panic!("expected ParseError, got: {other:?}"),
+    }
+}
+
+#[test]
+fn parse_rejects_too_few_segments() {
+    let err = DeviceState::parse::<Mqtt>("device/1/active").unwrap_err();
+    assert!(matches!(err, topik_core::TopikError::ParseError { .. }));
+}

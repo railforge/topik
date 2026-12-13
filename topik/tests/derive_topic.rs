@@ -39,10 +39,15 @@ fn parse_literal_mismatch() {
 #[test]
 fn parse_missing_segment() {
     let err = TemperatureSensor::parse::<Mqtt>("sensor").unwrap_err();
-    assert!(matches!(
-        err,
-        topik_core::TopikError::MissingSegment { position: 1, .. }
-    ));
+    match err {
+        topik_core::TopikError::ParseError { reason, .. } => {
+            assert!(
+                reason.contains("expected 2 segments"),
+                "unexpected reason: {reason}"
+            );
+        }
+        other => panic!("expected ParseError, got: {other:?}"),
+    }
 }
 
 #[test]

@@ -80,10 +80,15 @@ fn parse_literal_mismatch_second() {
 #[test]
 fn parse_missing_dynamic_segment() {
     let err = FactoryReading::parse::<Mqtt>("factory/v2/99/readings").unwrap_err();
-    assert!(matches!(
-        err,
-        topik_core::TopikError::MissingSegment { position: 4, .. }
-    ));
+    match err {
+        topik_core::TopikError::ParseError { reason, .. } => {
+            assert!(
+                reason.contains("expected 5 segments"),
+                "unexpected reason: {reason}"
+            );
+        }
+        other => panic!("expected ParseError, got: {other:?}"),
+    }
 }
 
 #[test]
