@@ -1,15 +1,15 @@
 [advisories]
 ignore = [
-    # rustls-webpki vulnerabilities from rumqttc's TLS dependency stack.
-    # These only affect TLS connections, not plain MQTT on port 1883.
-    # Tracked upstream: https://github.com/bytebeamio/rumqtt/issues/XXX
-    # Will be resolved when rumqttc upgrades its rustls stack.
-    # See RFC discussion: https://github.com/railforge/topik/discussions/1
-    "RUSTSEC-2026-0104",
-    "RUSTSEC-2026-0098",
-    "RUSTSEC-2026-0099",
-    "RUSTSEC-2026-0049",
-    "RUSTSEC-2025-0134",
-    "RUSTSEC-2026-0258",
-    "RUSTSEC-2026-0285"
+    # rustls-webpki is pinned to ^0.102.8 by rumqttc 0.25.1 (rustls TLS
+    # backend). No patched release exists on the 0.102 line; the fixes
+    # are all in 0.103.x. Tracked upstream:
+    # https://github.com/bytebeamio/rumqtt/issues/1067
+    # Only affects TLS connections, not plain MQTT on port 1883.
+    # Checked 2026-12-13 (rustls bumped to 0.23.46, webpki 0.103 line
+    # bumped; the 0.102 pin remains).
+    "RUSTSEC-2026-0104",  # reachable panic in CRL parsing, fixed >=0.103.13
+    "RUSTSEC-2026-0098",  # name constraints for URI names, fixed >=0.103.12
+    "RUSTSEC-2026-0099",  # name constraints for wildcard certs, fixed >=0.103.12
+    "RUSTSEC-2026-0049",  # CRL Distribution Point matching, fixed >=0.103.10
+    "RUSTSEC-2026-0382",  # distrusted intermediates accepted, fixed >=0.103.16 (Oct 2026)
 ]

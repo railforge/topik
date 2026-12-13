@@ -1,7 +1,7 @@
 # topik
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/railforge/topik/refactor-macros/assets/topik-typed.svg" alt="topik logo" width="200"/>
+  <img src="https://raw.githubusercontent.com/railforge/topik/main/assets/topik-typed.svg" alt="topik logo" width="200"/>
 </p>
 
 [![CI](https://github.com/railforge/topik/workflows/CI/badge.svg)](https://github.com/railforge/topik/actions)
