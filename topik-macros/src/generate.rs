@@ -205,7 +205,7 @@ pub fn generate_topic_enum(input: TopicEnumInput) -> TokenStream {
         quote! {
             if let Ok(key) = <#ty as ::topik::__private::TopicWire>::parse::<P>(topic) {
                 if let Ok(payload) = <#ty as ::topik::__private::TopicWire>::decode_payload(
-                    ::topik::__private::Bytes::copy_from_slice(payload)
+                    bytes.clone()
                 ) {
                     return Ok(#name::#variant_name(
                         <#ty as ::topik::__private::TopicWire>::from_key_and_payload(key, payload)
@@ -227,6 +227,7 @@ pub fn generate_topic_enum(input: TopicEnumInput) -> TokenStream {
                 topic: &str,
                 payload: &[u8],
             ) -> Result<Self, ::topik::TopikError> {
+                let bytes = ::topik::__private::Bytes::copy_from_slice(payload);
                 #(#try_parse_arms)*
 
                 Err(::topik::TopikError::ParseError {
