@@ -6,11 +6,10 @@ use topik::encoding::{
     BoolEncoding, I32Encoding, I64Encoding, RawEncoding, StringEncoding, U8Encoding, U16Encoding,
     U32Encoding, U64Encoding,
 };
+use topik::mqtt::Mqtt;
 use topik::segment::OneZero;
 use topik_core::__private::TopicWire;
 use topik_core::Encoding;
-
-// --- StringEncoding topic ---
 
 #[derive(Topic)]
 #[topic(segments("sensor", device_id))]
@@ -20,8 +19,6 @@ struct StringSensor {
     data: String,
 }
 
-// --- RawEncoding topic ---
-
 #[derive(Topic)]
 #[topic(segments("sensor", device_id))]
 struct RawSensor {
@@ -29,8 +26,6 @@ struct RawSensor {
     #[payload]
     data: Bytes,
 }
-
-// --- U64Encoding topic ---
 
 #[derive(Topic)]
 #[topic(segments("counter", device_id))]
@@ -40,8 +35,6 @@ struct CounterReading {
     data: u64,
 }
 
-// --- BoolEncoding topic ---
-
 #[derive(Topic)]
 #[topic(segments("device", device_id, "active"))]
 struct DeviceActive {
@@ -49,8 +42,6 @@ struct DeviceActive {
     #[payload(encoding = BoolEncoding<OneZero>)]
     data: bool,
 }
-
-// --- StringEncoding tests ---
 
 #[test]
 fn string_encoding_encode() {
@@ -72,13 +63,11 @@ fn string_encoding_decode_invalid_utf8() {
 
 #[test]
 fn string_encoding_from_key_and_payload() {
-    let key = StringSensor::parse("sensor/42", '/').unwrap();
+    let key = StringSensor::parse::<Mqtt>("sensor/42").unwrap();
     let msg = StringSensor::from_key_and_payload(key, "hello world".to_string());
     assert_eq!(msg.device_id, 42);
     assert_eq!(msg.data, "hello world");
 }
-
-// --- RawEncoding tests ---
 
 #[test]
 fn raw_encoding_encode() {
@@ -96,14 +85,12 @@ fn raw_encoding_decode() {
 
 #[test]
 fn raw_encoding_from_key_and_payload() {
-    let key = RawSensor::parse("sensor/42", '/').unwrap();
+    let key = RawSensor::parse::<Mqtt>("sensor/42").unwrap();
     let payload = Bytes::from("raw payload");
     let msg = RawSensor::from_key_and_payload(key, payload.clone());
     assert_eq!(msg.device_id, 42);
     assert_eq!(msg.data, payload);
 }
-
-// --- Numeric encoding tests ---
 
 #[test]
 fn u64_encoding_encode() {
@@ -125,7 +112,7 @@ fn u64_encoding_decode_invalid() {
 
 #[test]
 fn u64_encoding_from_key_and_payload() {
-    let key = CounterReading::parse("counter/1", '/').unwrap();
+    let key = CounterReading::parse::<Mqtt>("counter/1").unwrap();
     let msg = CounterReading::from_key_and_payload(key, 999u64);
     assert_eq!(msg.device_id, 1);
     assert_eq!(msg.data, 999u64);
@@ -195,8 +182,6 @@ fn i64_encoding_decode_invalid() {
     assert!(matches!(err, topik_core::TopikError::Encoding(_)));
 }
 
-// --- BoolEncoding tests ---
-
 #[test]
 fn bool_encoding_onezero_encode_true() {
     let bytes = BoolEncoding::<OneZero>::encode(&true).unwrap();
@@ -229,7 +214,7 @@ fn bool_encoding_onezero_decode_invalid() {
 
 #[test]
 fn bool_encoding_from_key_and_payload() {
-    let key = DeviceActive::parse("device/42/active", '/').unwrap();
+    let key = DeviceActive::parse::<Mqtt>("device/42/active").unwrap();
     let msg = DeviceActive::from_key_and_payload(key, true);
     assert_eq!(msg.device_id, 42);
     assert!(msg.data);

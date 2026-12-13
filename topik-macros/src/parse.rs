@@ -1,8 +1,5 @@
-use syn::{
-    Attribute, DeriveInput, Error, Fields, Ident, LitStr, Path, Result, Type, parse::ParseStream,
-};
+use syn::{Attribute, DeriveInput, Error, Fields, Ident, LitStr, Result, Type, parse::ParseStream};
 
-/// Intermediate representation of a `#[derive(Topic)]` input.
 pub struct TopicInput {
     pub name: Ident,
     pub segments: Vec<SegmentKind>,
@@ -10,26 +7,30 @@ pub struct TopicInput {
     pub fields: Vec<TopicField>,
 }
 
-/// A single entry in `segments(...)`.
 pub enum SegmentKind {
     Literal(String),
     Dynamic(Ident),
 }
 
-/// The field marked `#[payload]`.
 pub struct PayloadField {
     pub name: Ident,
     pub ty: Type,
-    pub encoding: Path,
+    pub encoding: Type,
 }
 
-/// A non-payload field.
 pub struct TopicField {
     pub name: Ident,
     pub ty: Type,
 }
 
 pub fn parse_topic_input(input: DeriveInput) -> Result<TopicInput> {
+    if !input.generics.params.is_empty() {
+        return Err(Error::new_spanned(
+            &input.generics.params,
+            "Topic does not support generics or lifetimes",
+        ));
+    }
+
     let name = input.ident.clone();
 
     let fields = match &input.data {
@@ -66,7 +67,7 @@ pub fn parse_topic_input(input: DeriveInput) -> Result<TopicInput> {
             .ok_or_else(|| Error::new_spanned(field, "Topic fields must be named"))?;
 
         match (
-            parse_payload_attr(&field.attrs, &field.ty, field)?,
+            parse_payload_attr(&field.attrs, &field.ty)?,
             payload.is_some(),
         ) {
             (Some(_), true) => {
@@ -92,6 +93,7 @@ pub fn parse_topic_input(input: DeriveInput) -> Result<TopicInput> {
     let payload =
         payload.ok_or_else(|| Error::new_spanned(&name, "one field must be marked #[payload]"))?;
 
+    // check if every dynamic segment names a field
     for segment in &segments {
         if let SegmentKind::Dynamic(ident) = segment {
             let exists = topic_fields.iter().any(|f| f.name == *ident);
@@ -101,6 +103,19 @@ pub fn parse_topic_input(input: DeriveInput) -> Result<TopicInput> {
                     format!("segment '{}' does not match any field on the struct", ident),
                 ));
             }
+        }
+    }
+
+    // check if every non-payload field has a segment
+    for f in &topic_fields {
+        let used = segments
+            .iter()
+            .any(|s| matches!(s, SegmentKind::Dynamic(ident) if *ident == f.name));
+        if !used {
+            return Err(Error::new_spanned(
+                &f.name,
+                format!("field '{}' is neither a segment nor #[payload]", f.name),
+            ));
         }
     }
 
@@ -126,6 +141,9 @@ fn parse_topic_attrs(attrs: &[Attribute], _span: &Ident) -> Result<TopicAttrs> {
 
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("segments") {
+                if segments.is_some() {
+                    return Err(meta.error("segments(...) specified more than once"));
+                }
                 let content;
                 syn::parenthesized!(content in meta.input);
                 segments = Some(parse_segments(&content)?);
@@ -139,63 +157,26 @@ fn parse_topic_attrs(attrs: &[Attribute], _span: &Ident) -> Result<TopicAttrs> {
     Ok(TopicAttrs { segments })
 }
 
-const ENCODING_MAP: &[(&str, &str)] = &[
-    ("f32", "F32Encoding"),
-    ("f64", "F64Encoding"),
-    ("u8", "U8Encoding"),
-    ("u16", "U16Encoding"),
-    ("u32", "U32Encoding"),
-    ("u64", "U64Encoding"),
-    ("i32", "I32Encoding"),
-    ("i64", "I64Encoding"),
-    ("String", "StringEncoding"),
-    ("bool", "BoolEncoding<TrueFalse>"),
-    ("Bytes", "RawEncoding"),
-];
-
-fn infer_encoding(ty: &Type) -> Option<Path> {
-    let path = match ty {
-        Type::Path(tp) => &tp.path,
-        _ => return None,
-    };
-    let ident = path.segments.last()?.ident.to_string();
-    let encoding_str = ENCODING_MAP
-        .iter()
-        .find(|(t, _)| *t == ident.as_str())
-        .map(|(_, e)| *e)?;
-    syn::parse_str(encoding_str).ok()
-}
-
-fn parse_payload_attr(
-    attrs: &[Attribute],
-    field_ty: &Type,
-    field: &syn::Field,
-) -> Result<Option<Path>> {
+fn parse_payload_attr(attrs: &[Attribute], field_ty: &Type) -> Result<Option<Type>> {
     for attr in attrs {
         if !attr.path().is_ident("payload") {
             continue;
         }
-        let mut encoding: Option<Path> = None;
+        let mut encoding: Option<Type> = None;
         if attr.meta.require_list().is_ok() {
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("encoding") {
                     meta.input.parse::<syn::Token![=]>()?;
-                    encoding = Some(meta.input.parse::<Path>()?);
+                    encoding = Some(meta.input.parse::<Type>()?);
                     Ok(())
                 } else {
                     Err(meta.error("unknown payload attribute. Expected encoding = ..."))
                 }
             })?;
         }
-        let encoding = match encoding {
-            Some(e) => e,
-            None => infer_encoding(field_ty).ok_or_else(|| {
-                Error::new_spanned(
-                    field,
-                    "cannot infer encoding for this type. Use #[payload(encoding = YourEncoding)]",
-                )
-            })?,
-        };
+        let encoding = encoding.unwrap_or_else(
+            || syn::parse_quote!(<#field_ty as ::topik::__private::DefaultEncoding>::Encoding),
+        );
         return Ok(Some(encoding));
     }
     Ok(None)
@@ -207,9 +188,19 @@ fn parse_segments(input: ParseStream) -> Result<Vec<SegmentKind>> {
     while !input.is_empty() {
         if input.peek(LitStr) {
             let lit: LitStr = input.parse()?;
+            validate_literal(&lit)?;
             segments.push(SegmentKind::Literal(lit.value()));
         } else if input.peek(Ident) {
             let ident: Ident = input.parse()?;
+            if segments
+                .iter()
+                .any(|s| matches!(s, SegmentKind::Dynamic(prev) if *prev == ident))
+            {
+                return Err(Error::new_spanned(
+                    &ident,
+                    format!("field '{ident}' appears more than once in segments(...)"),
+                ));
+            }
             segments.push(SegmentKind::Dynamic(ident));
         } else {
             return Err(input.error("expected a string literal or field name in segments(...)"));
@@ -225,6 +216,26 @@ fn parse_segments(input: ParseStream) -> Result<Vec<SegmentKind>> {
     }
 
     Ok(segments)
+}
+
+fn validate_literal(lit: &LitStr) -> Result<()> {
+    let value = lit.value();
+    if value.is_empty() {
+        return Err(Error::new_spanned(lit, "literal segments cannot be empty"));
+    }
+    if let Some(c) = value
+        .chars()
+        .find(|c| matches!(c, '/' | '.' | ':' | '+' | '#' | '*' | '>') || c.is_whitespace())
+    {
+        return Err(Error::new_spanned(
+            lit,
+            format!(
+                "literal segment '{value}' contains reserved character '{c}' \
+                 (separators and wildcards are protocol-reserved)"
+            ),
+        ));
+    }
+    Ok(())
 }
 
 pub struct TopicEnumInput {
