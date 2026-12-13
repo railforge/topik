@@ -3,20 +3,6 @@ use bytes::Bytes;
 use super::{DefaultEncoding, Encoding};
 use crate::TopikError;
 
-/// Raw bytes encoding.
-///
-/// Use this when the payload schema is not yet known, or when forwarding
-/// messages without inspecting them.
-///
-/// ```ignore
-/// #[derive(Topic)]
-/// #[topic(segments("legacy", device_id))]
-/// pub struct LegacyTopic {
-///     pub device_id: u64,
-///     #[payload]
-///     pub data: Bytes,
-/// }
-/// ```
 pub struct RawEncoding;
 
 impl Encoding<Bytes> for RawEncoding {
@@ -33,19 +19,6 @@ impl DefaultEncoding for Bytes {
     type Encoding = RawEncoding;
 }
 
-/// UTF-8 string encoding.
-///
-/// Use when the payload is a raw string.
-///
-/// ```ignore
-/// #[derive(Topic)]
-/// #[topic(segments("legacy", device_id))]
-/// pub struct LegacyReading {
-///     pub device_id: u64,
-///     #[payload]
-///     pub data: String,
-/// }
-/// ```
 pub struct StringEncoding;
 
 impl Encoding<String> for StringEncoding {

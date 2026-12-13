@@ -155,11 +155,9 @@ async fn unsubscribe_stops_receiving() {
         .await
         .unwrap();
 
-    // receive first message
     let msg = sub.next().await.unwrap();
     assert_eq!(msg.device_id, 1);
 
-    // unsubscribe
     sub.unsubscribe().await.unwrap();
 
     client

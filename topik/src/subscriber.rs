@@ -3,22 +3,6 @@ use tokio::sync::mpsc;
 use topik_core::__private::{MessageStream, TopicEnum, TopicWire, Transport};
 use topik_core::{Encoding, TopikError};
 
-/// A typed subscriber for a topik type.
-///
-/// Returned by [`TopikClient::subscribe`]. Receives messages from the broker,
-/// parses the topic string, and decodes the payload automatically.
-///
-/// # Example
-///
-/// ```ignore
-/// let mut sub = client.subscribe::<TemperatureReading>().await?;
-///
-/// while let Some(msg) = sub.next().await {
-///     println!("device {} sent {:?}", msg.device_id, msg.data);
-/// }
-///
-/// sub.unsubscribe().await?;
-/// ```
 pub struct Subscriber<T: Transport + Clone, M: TopicWire> {
     pub(crate) stream: T::Stream,
     pub(crate) pattern: String,
@@ -27,12 +11,6 @@ pub struct Subscriber<T: Transport + Clone, M: TopicWire> {
 }
 
 impl<T: Transport + Clone, M: TopicWire> Subscriber<T, M> {
-    /// Wait for the next typed message from the broker.
-    ///
-    /// Parses the topic string and decodes the payload.
-    /// Messages that cannot be parsed or decoded are skipped.
-    ///
-    /// Returns `None` when the stream is closed.
     pub async fn next(&mut self) -> Option<M> {
         loop {
             let raw = self.stream.next().await?;
@@ -51,46 +29,15 @@ impl<T: Transport + Clone, M: TopicWire> Subscriber<T, M> {
         }
     }
 
-    /// Unsubscribe from the topic pattern.
-    ///
-    /// Explicitly cancel the subscription and release resources.
-    /// Consumes the subscriber.
     pub async fn unsubscribe(self) -> Result<(), TopikError> {
         self.transport.unsubscribe(self.pattern).await
     }
 
-    /// Returns the subscription pattern string.
-    ///
-    /// ```ignore
-    /// let sub = client.subscribe::<TemperatureReading>().await?;
-    /// println!("{}", sub.pattern());
-    /// // MQTT -> "sensors/+/temperature"
-    /// // NATS -> "sensors.*.temperature"
-    /// ```
     pub fn pattern(&self) -> &str {
         &self.pattern
     }
 }
 
-/// A typed subscriber for a group of topic types defined by a [`TopicEnum`].
-///
-/// Returned by [`TopikClient::subscribe_many`]. Only messages matching the
-/// enum's patterns are delivered, fully decoded into typed variants before
-/// reaching the caller.
-///
-/// # Example
-///
-/// ```ignore
-/// let mut sub = client.subscribe_many::<SensorTopics>().await?;
-///
-/// while let Some(event) = sub.next().await {
-///     match event {
-///         SensorTopics::Temperature(msg) => println!("{}°C", msg.data),
-///         SensorTopics::Humidity(msg) => println!("{}%", msg.data),
-///         SensorTopics::Reboot(msg) => println!("reboot {}", msg.device_id),
-///     }
-/// }
-/// ```
 pub struct EnumSubscriber<E: TopicEnum> {
     receiver: mpsc::Receiver<E>,
 }
@@ -118,9 +65,6 @@ impl<E: TopicEnum> EnumSubscriber<E> {
         EnumSubscriber { receiver: rx }
     }
 
-    /// Wait for the next typed message from any of the subscribed topics.
-    ///
-    /// Returns `None` when all streams are closed.
     pub async fn next(&mut self) -> Option<E> {
         self.receiver.recv().await
     }

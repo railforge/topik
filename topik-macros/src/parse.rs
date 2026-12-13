@@ -1,6 +1,5 @@
 use syn::{Attribute, DeriveInput, Error, Fields, Ident, LitStr, Result, Type, parse::ParseStream};
 
-/// Intermediate representation of a `#[derive(Topic)]` input.
 pub struct TopicInput {
     pub name: Ident,
     pub segments: Vec<SegmentKind>,
@@ -8,20 +7,17 @@ pub struct TopicInput {
     pub fields: Vec<TopicField>,
 }
 
-/// A single entry in `segments(...)`.
 pub enum SegmentKind {
     Literal(String),
     Dynamic(Ident),
 }
 
-/// The field marked `#[payload]`.
 pub struct PayloadField {
     pub name: Ident,
     pub ty: Type,
     pub encoding: Type,
 }
 
-/// A non-payload field.
 pub struct TopicField {
     pub name: Ident,
     pub ty: Type,

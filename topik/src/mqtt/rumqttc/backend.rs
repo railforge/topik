@@ -21,20 +21,12 @@ struct MqttTransportInner {
     subs: Mutex<Vec<SubEntry>>,
 }
 
-/// A [`Transport`] implementation backed by an MQTT broker via rumqttc.
-///
-/// The event loop runs in a background task spawned at build time. Use this
-/// with [`TopikClient`] for the full typed builder API.
-///
-/// For direct access to rumqttc's `AsyncClient` and `EventLoop` (custom QoS,
-/// LWT, retained messages, TLS, tight event loop control), use [`MqttClient`].
 #[derive(Clone)]
 pub struct MqttTransport {
     inner: Arc<MqttTransportInner>,
 }
 
 impl MqttTransport {
-    /// Returns a builder for configuring the transport.
     pub fn builder() -> MqttTransportBuilder {
         MqttTransportBuilder {
             client_id: "topik-client".to_string(),
@@ -96,9 +88,6 @@ impl Transport for MqttTransport {
     }
 }
 
-/// A stream of messages for a single subscription on [`MqttTransport`].
-///
-/// Receives messages forwarded by the transport's background reactor task.
 pub struct MqttStream {
     receiver: mpsc::Receiver<RawMessage>,
 }
@@ -109,9 +98,6 @@ impl MessageStream for MqttStream {
     }
 }
 
-/// Builder for [`MqttTransport`].
-///
-/// Created via [`MqttTransport::builder()`].
 pub struct MqttTransportBuilder {
     client_id: String,
     host: String,
@@ -125,53 +111,42 @@ pub struct MqttTransportBuilder {
 }
 
 impl MqttTransportBuilder {
-    /// Set the MQTT client ID.
     pub fn client_id(mut self, id: impl Into<String>) -> Self {
         self.client_id = id.into();
         self
     }
 
-    /// Set the broker host and port.
     pub fn url(mut self, host: impl Into<String>, port: u16) -> Self {
         self.host = host.into();
         self.port = port;
         self
     }
 
-    /// Set the keep alive interval in seconds. Default is 30.
     pub fn keep_alive(mut self, secs: u64) -> Self {
         self.keep_alive = Duration::from_secs(secs);
         self
     }
 
-    /// Set the request channel capacity. Default is 10.
     pub fn channel_capacity(mut self, capacity: usize) -> Self {
         self.channel_capacity = capacity;
         self
     }
 
-    /// Set the clean session flag. Default is `true`.
     pub fn clean_session(mut self, clean: bool) -> Self {
         self.clean_session = clean;
         self
     }
 
-    /// Set username and password credentials.
     pub fn credentials(mut self, username: impl Into<String>, password: impl Into<String>) -> Self {
         self.credentials = Some((username.into(), password.into()));
         self
     }
 
-    /// Set the Last Will and Testament message.
     pub fn last_will(mut self, will: rumqttc::LastWill) -> Self {
         self.last_will = Some(will);
         self
     }
 
-    /// Apply a custom modifier to the underlying `MqttOptions`.
-    ///
-    /// Use for advanced configuration not exposed by the builder
-    /// (TLS, websockets, proxy settings, etc.)
     pub fn with_options<F>(mut self, f: F) -> Self
     where
         F: FnOnce(MqttOptions) -> MqttOptions + 'static,
@@ -180,11 +155,6 @@ impl MqttTransportBuilder {
         self
     }
 
-    /// Build the transport and start the background reactor task.
-    ///
-    /// Spawns a tokio task that drives the rumqttc event loop and fans
-    /// incoming publish packets to the matching subscriber channels.
-    /// The task exits when the transport is dropped (connection closes).
     pub async fn build(self) -> Result<MqttTransport, TopikError> {
         let mut options = MqttOptions::new(&self.client_id, &self.host, self.port);
         options.set_keep_alive(self.keep_alive);

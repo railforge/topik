@@ -1,7 +1,3 @@
-//! Typed pub/sub topics for Rust.
-//!
-//! Define your topics once, get compile-time guarantees everywhere.
-
 mod client;
 pub mod inmemory;
 pub mod mqtt;
