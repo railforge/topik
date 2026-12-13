@@ -5,7 +5,7 @@ mod subscriber;
 
 // TODO: bytes cannot be a dependency for no_std compliance
 pub use bytes::Bytes;
-pub use client::TopikClient;
+pub use client::{TopikClient, TopikSubscribeBuilder};
 pub use subscriber::{EnumSubscriber, Subscriber};
 pub use topik_core::{Topic, TopicEnum, TopikError};
 pub use topik_macros::{Topic, TopicEnum};
