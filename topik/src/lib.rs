@@ -1,63 +1,17 @@
 //! Typed pub/sub topics for Rust.
 //!
 //! Define your topics once, get compile-time guarantees everywhere.
-//!
-//! # Quick start
-//!
-//! ```ignore
-//! use topik::prelude::*;
-//!
-//! #[derive(Topic)]
-//! #[topic(segments("sensors", device_id, "temperature"))]
-//! pub struct TemperatureReading {
-//!     pub device_id: u64,
-//!     #[payload]
-//!     pub data: f32,
-//! }
-//!
-//! #[derive(TopicEnum)]
-//! pub enum SensorTopics {
-//!     Temperature(TemperatureReading),
-//! }
-//!
-//! #[tokio::main]
-//! async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let client = TopikClient::new(InMemoryTransport::<Mqtt>::new());
-//!
-//!     // publish
-//!     client.publish(TemperatureReading { device_id: 42, data: 23.5 }).await?;
-//!
-//!     // subscribe to a single topic type
-//!     let mut sub = client.subscribe::<TemperatureReading>().await?;
-//!     while let Some(msg) = sub.next().await {
-//!         println!("device {} -> {}°C", msg.device_id, msg.data);
-//!     }
-//!
-//!     // or subscribe to multiple topic types at once
-//!     let mut sub = client.subscribe_many::<SensorTopics>().await?;
-//!     while let Some(event) = sub.next().await {
-//!         match event {
-//!             SensorTopics::Temperature(msg) => {
-//!                 println!("device {} -> {}°C", msg.device_id, msg.data);
-//!             }
-//!         }
-//!     }
-//!
-//!     Ok(())
-//! }
-//! ```
 
 mod client;
 pub mod inmemory;
 pub mod mqtt;
 mod subscriber;
 
+// TODO: bytes cannot be a dependency for no_std compliance
+pub use bytes::Bytes;
 pub use client::TopikClient;
 pub use subscriber::{EnumSubscriber, Subscriber};
-// Re-export traits from topik-core
 pub use topik_core::{Topic, TopicEnum, TopikError};
-// Re-export derive macros
-// Users write #[derive(Topic)] and the macro generates the trait impl
 pub use topik_macros::{Topic, TopicEnum};
 
 pub mod prelude {

@@ -1,5 +1,6 @@
 [workspace]
 members = [
     "topik-core", "topik-macros", "topik",
+    "tests/downstream",
 ]
 resolver = "3"
