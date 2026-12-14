@@ -1,6 +1,7 @@
 mod encoding;
 mod error;
 mod segments;
+mod shape;
 mod subscribe;
 pub mod syntax;
 mod topic;
@@ -19,6 +20,9 @@ pub use topic::{Topic, TopicEnum};
 #[doc(hidden)]
 pub mod __private {
     pub use crate::encoding::DefaultEncoding;
+    pub use crate::shape::{
+        Segment as TopicShapeSegment, accepts_same_text, overlaps, same_shape, str_eq,
+    };
     pub use crate::subscribe::SubscribeBuilder;
     pub use crate::topic::private::Sealed;
     pub use crate::topic::{TopicEnum, TopicWire};

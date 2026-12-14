@@ -21,6 +21,8 @@ pub trait TopicWire: Topic + private::Sealed {
     type Key;
     type SubscribeBuilder: SubscribeBuilder + Send + 'static;
 
+    const SHAPE: &'static [crate::shape::Segment];
+
     fn render<S: TopicSyntax>(&self) -> String;
 
     fn parse<S: TopicSyntax>(topic: &str) -> Result<Self::Key, TopikError>;
