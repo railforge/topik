@@ -1,5 +1,6 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
+use syn::LitStr;
 
 use crate::parse::{SegmentKind, TopicEnumInput, TopicInput};
 
@@ -104,6 +105,17 @@ pub fn generate(input: TopicInput) -> TokenStream {
         },
     });
 
+    let shape_segments = segments.iter().map(|seg| match seg {
+        SegmentKind::Literal(lit) => quote! {
+            ::topik::__private::TopicShapeSegment::Literal { value: #lit }
+        },
+        SegmentKind::Dynamic(ident) => quote! {
+            ::topik::__private::TopicShapeSegment::Dynamic {
+                field: ::core::stringify!(#ident),
+            }
+        },
+    });
+
     quote! {
         #[doc(hidden)]
         #[derive(Debug, Clone)]
@@ -141,6 +153,10 @@ pub fn generate(input: TopicInput) -> TokenStream {
         impl ::topik::__private::TopicWire for #name {
             type Key = #key_name;
             type SubscribeBuilder = #builder_name;
+
+            const SHAPE: &'static [::topik::__private::TopicShapeSegment] = &[
+                #(#shape_segments,)*
+            ];
 
             fn render<P: ::topik::syntax::TopicSyntax>(&self) -> String {
                 let mut sep_buf = [0u8; 4];
@@ -203,6 +219,60 @@ pub fn generate(input: TopicInput) -> TokenStream {
 pub fn generate_topic_enum(input: TopicEnumInput) -> TokenStream {
     let name = &input.name;
 
+    let overlap_checks: TokenStream = input
+        .variants
+        .iter()
+        .enumerate()
+        .flat_map(|(i, earlier)| {
+            input.variants[i + 1..]
+                .iter()
+                .map(move |later| (earlier, later))
+        })
+        .filter(|(earlier, later)| {
+            !(input.allow_overlap || earlier.allow_overlap || later.allow_overlap)
+        })
+        .map(|(earlier, later)| {
+            let earlier_name = earlier.name.to_string();
+            let later_name = later.name.to_string();
+            let earlier_ty = &earlier.topic_ty;
+            let later_ty = &later.topic_ty;
+            const ALLOW_NOTE: &str = "note: if the overlap is intentional, annotate one \
+                 of the variants or the enum with #[topic_enum(allow(overlap))]";
+            let shadowed_msg = LitStr::new(
+                &format!(
+                    "TopicEnum variant `{later_name}` is shadowed by earlier variant \
+                     `{earlier_name}`: their topics have identical segments, so \
+                     `{later_name}` can never be produced by dispatch\n{ALLOW_NOTE}"
+                ),
+                Span::call_site(),
+            );
+            let overlaps_msg = LitStr::new(
+                &format!(
+                    "TopicEnum variants `{earlier_name}` and `{later_name}` can match \
+                     the same topic strings: a dynamic segment in one can accept the \
+                     other's literal text, so which variant handles a message depends \
+                     on the topic string\n{ALLOW_NOTE}"
+                ),
+                Span::call_site(),
+            );
+            quote! {
+                const _: () = {
+                    const EARLIER: &[::topik::__private::TopicShapeSegment] =
+                        <#earlier_ty as ::topik::__private::TopicWire>::SHAPE;
+                    const LATER: &[::topik::__private::TopicShapeSegment] =
+                        <#later_ty as ::topik::__private::TopicWire>::SHAPE;
+
+                    if ::topik::__private::same_shape(EARLIER, LATER) {
+                        ::core::panic!(#shadowed_msg);
+                    }
+                    if ::topik::__private::overlaps(EARLIER, LATER) {
+                        ::core::panic!(#overlaps_msg);
+                    }
+                };
+            }
+        })
+        .collect();
+
     let pattern_arms = input.variants.iter().map(|v| {
         let ty = &v.topic_ty;
         quote! {
@@ -212,21 +282,27 @@ pub fn generate_topic_enum(input: TopicEnumInput) -> TokenStream {
 
     let try_parse_arms = input.variants.iter().map(|v| {
         let variant_name = &v.name;
+        let variant_name_str = variant_name.to_string();
         let ty = &v.topic_ty;
         quote! {
             if let Ok(key) = <#ty as ::topik::__private::TopicWire>::parse::<P>(topic) {
-                if let Ok(payload) = <#ty as ::topik::__private::TopicWire>::decode_payload(
-                    bytes.clone()
-                ) {
-                    return Ok(#name::#variant_name(
+                return match <#ty as ::topik::__private::TopicWire>::decode_payload(bytes) {
+                    Ok(payload) => Ok(#name::#variant_name(
                         <#ty as ::topik::__private::TopicWire>::from_key_and_payload(key, payload)
-                    ));
-                }
+                    )),
+                    Err(source) => Err(::topik::TopikError::PayloadDecode {
+                        variant: #variant_name_str,
+                        topic: topic.to_string(),
+                        source: ::std::boxed::Box::new(source),
+                    }),
+                };
             }
         }
     });
 
     quote! {
+        #overlap_checks
+
         impl ::topik::__private::TopicEnum for #name {
             fn patterns<P: ::topik::syntax::TopicSyntax>() -> Vec<String> {
                 vec![

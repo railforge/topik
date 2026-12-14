@@ -12,7 +12,7 @@ pub fn derive_topic(input: TokenStream) -> TokenStream {
     }
 }
 
-#[proc_macro_derive(TopicEnum)]
+#[proc_macro_derive(TopicEnum, attributes(topic_enum))]
 pub fn derive_topic_enum(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as syn::DeriveInput);
     match parse::parse_topic_enum_input(input) {

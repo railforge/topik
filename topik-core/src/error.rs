@@ -16,6 +16,13 @@ pub enum TopikError {
     Encoding(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("encoding error: {0}")]
     EncodingMessage(String),
+    #[error("failed to decode payload for variant {variant} on topic '{topic}'")]
+    PayloadDecode {
+        variant: &'static str,
+        topic: String,
+        #[source]
+        source: Box<TopikError>,
+    },
 }
 
 fn _assert_send_sync() {

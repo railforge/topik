@@ -240,16 +240,20 @@ fn validate_literal(lit: &LitStr) -> Result<()> {
 
 pub struct TopicEnumInput {
     pub name: Ident,
+    pub allow_overlap: bool,
     pub variants: Vec<TopicEnumVariant>,
 }
 
 pub struct TopicEnumVariant {
     pub name: Ident,
     pub topic_ty: Type,
+    pub allow_overlap: bool,
 }
 
 pub fn parse_topic_enum_input(input: DeriveInput) -> Result<TopicEnumInput> {
     let name = input.ident.clone();
+
+    let allow_overlap = parse_allow_overlap_attr(&input.attrs)?;
 
     let variants = match &input.data {
         syn::Data::Enum(data) => &data.variants,
@@ -276,9 +280,12 @@ pub fn parse_topic_enum_input(input: DeriveInput) -> Result<TopicEnumInput> {
             }
         };
 
+        let allow_overlap = parse_allow_overlap_attr(&variant.attrs)?;
+
         parsed_variants.push(TopicEnumVariant {
             name: variant.ident.clone(),
             topic_ty,
+            allow_overlap,
         });
     }
 
@@ -291,6 +298,42 @@ pub fn parse_topic_enum_input(input: DeriveInput) -> Result<TopicEnumInput> {
 
     Ok(TopicEnumInput {
         name,
+        allow_overlap,
         variants: parsed_variants,
     })
+}
+
+fn parse_allow_overlap_attr(attrs: &[Attribute]) -> Result<bool> {
+    let mut allow_overlap = false;
+
+    for attr in attrs {
+        if !attr.path().is_ident("topic_enum") {
+            continue;
+        }
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("allow") {
+                if allow_overlap {
+                    return Err(meta.error("allow(...) specified more than once"));
+                }
+                let content;
+                syn::parenthesized!(content in meta.input);
+                let option: Ident = content.parse()?;
+                if option != "overlap" {
+                    return Err(Error::new_spanned(
+                        &option,
+                        format!("unknown option '{option}'; expected allow(overlap)"),
+                    ));
+                }
+                if !content.is_empty() {
+                    return Err(content.error("trailing tokens in allow(...)"));
+                }
+                allow_overlap = true;
+                Ok(())
+            } else {
+                Err(meta.error("unknown topic_enum attribute. Expected allow(...)"))
+            }
+        })?;
+    }
+
+    Ok(allow_overlap)
 }
