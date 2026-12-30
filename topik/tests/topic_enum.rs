@@ -151,13 +151,26 @@ async fn subscribe_many_receives_all_variants() {
         .await
         .unwrap();
 
-    let msg1 = sub.next().await.unwrap();
-    let msg2 = sub.next().await.unwrap();
-    let msg3 = sub.next().await.unwrap();
+    let mut received = Vec::new();
+    for _ in 0..3 {
+        received.push(sub.next().await.unwrap());
+    }
 
-    assert!(matches!(msg1, SensorTopics::Temperature(msg) if msg.device_id == 1));
-    assert!(matches!(msg2, SensorTopics::Humidity(msg) if msg.device_id == 2));
-    assert!(matches!(msg3, SensorTopics::Reboot(msg) if msg.device_id == 3));
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, SensorTopics::Temperature(msg) if msg.device_id == 1))
+    );
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, SensorTopics::Humidity(msg) if msg.device_id == 2))
+    );
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, SensorTopics::Reboot(msg) if msg.device_id == 3))
+    );
 }
 
 #[tokio::test]

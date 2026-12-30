@@ -1,5 +1,5 @@
-use proc_macro2::{Span, TokenStream};
-use quote::{format_ident, quote};
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote, quote_spanned};
 use syn::LitStr;
 
 use crate::parse::{SegmentKind, TopicEnumInput, TopicInput};
@@ -236,6 +236,7 @@ pub fn generate_topic_enum(input: TopicEnumInput) -> TokenStream {
             let later_name = later.name.to_string();
             let earlier_ty = &earlier.topic_ty;
             let later_ty = &later.topic_ty;
+            let later_span = later.name.span();
             const ALLOW_NOTE: &str = "note: if the overlap is intentional, annotate one \
                  of the variants or the enum with #[topic_enum(allow(overlap))]";
             let shadowed_msg = LitStr::new(
@@ -244,7 +245,7 @@ pub fn generate_topic_enum(input: TopicEnumInput) -> TokenStream {
                      `{earlier_name}`: their topics have identical segments, so \
                      `{later_name}` can never be produced by dispatch\n{ALLOW_NOTE}"
                 ),
-                Span::call_site(),
+                later_span,
             );
             let overlaps_msg = LitStr::new(
                 &format!(
@@ -253,9 +254,9 @@ pub fn generate_topic_enum(input: TopicEnumInput) -> TokenStream {
                      other's literal text, so which variant handles a message depends \
                      on the topic string\n{ALLOW_NOTE}"
                 ),
-                Span::call_site(),
+                later_span,
             );
-            quote! {
+            quote_spanned! { later_span =>
                 const _: () = {
                     const EARLIER: &[::topik::__private::TopicShapeSegment] =
                         <#earlier_ty as ::topik::__private::TopicWire>::SHAPE;

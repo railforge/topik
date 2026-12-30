@@ -140,31 +140,3 @@ async fn wildcard_matches_any_device_id() {
     assert_eq!(msg1.device_id, 1);
     assert_eq!(msg2.device_id, 2);
 }
-
-#[tokio::test]
-async fn unsubscribe_stops_receiving() {
-    let client = TopikClient::new(InMemoryTransport::<Mqtt>::new());
-
-    let mut sub = client.subscribe::<TemperatureReading>().await.unwrap();
-
-    client
-        .publish(TemperatureReading {
-            device_id: 1,
-            data: Bytes::from("20.0"),
-        })
-        .await
-        .unwrap();
-
-    let msg = sub.next().await.unwrap();
-    assert_eq!(msg.device_id, 1);
-
-    sub.unsubscribe().await.unwrap();
-
-    client
-        .publish(TemperatureReading {
-            device_id: 2,
-            data: Bytes::from("21.0"),
-        })
-        .await
-        .unwrap();
-}

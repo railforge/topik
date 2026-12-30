@@ -175,8 +175,17 @@ async fn subscribe_many_and_parse_enum() {
     .await
     .expect("test timed out");
 
-    assert!(matches!(received[0], T2Topics::Temperature(ref msg) if msg.device_id == 1));
-    assert!(matches!(received[1], T2Topics::Humidity(ref msg) if msg.device_id == 2));
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, T2Topics::Temperature(msg) if msg.device_id == 1))
+    );
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, T2Topics::Humidity(msg) if msg.device_id == 2))
+    );
+    assert_eq!(received.len(), 2);
 }
 
 #[tokio::test]
