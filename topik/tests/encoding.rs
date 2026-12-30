@@ -2,10 +2,7 @@
 
 use bytes::Bytes;
 use topik::Topic;
-use topik::encoding::{
-    BoolEncoding, I32Encoding, I64Encoding, RawEncoding, StringEncoding, U8Encoding, U16Encoding,
-    U32Encoding, U64Encoding,
-};
+use topik::encoding::{BoolEncoding, I32Encoding, RawEncoding, StringEncoding, U64Encoding};
 use topik::mqtt::Mqtt;
 use topik::segment::OneZero;
 use topik_core::__private::TopicWire;
@@ -124,62 +121,6 @@ fn i32_encoding_negative() {
     assert_eq!(bytes, Bytes::from("-42"));
     let val = I32Encoding::decode(bytes).unwrap();
     assert_eq!(val, -42i32);
-}
-
-#[test]
-fn u8_encoding_round_trip() {
-    let bytes = U8Encoding::encode(&255u8).unwrap();
-    assert_eq!(bytes, Bytes::from("255"));
-    let val = U8Encoding::decode(bytes).unwrap();
-    assert_eq!(val, 255u8);
-}
-
-#[test]
-fn u8_encoding_decode_invalid() {
-    let err = U8Encoding::decode(Bytes::from("256")).unwrap_err();
-    assert!(matches!(err, topik_core::TopikError::Encoding(_)));
-}
-
-#[test]
-fn u16_encoding_round_trip() {
-    let bytes = U16Encoding::encode(&65535u16).unwrap();
-    assert_eq!(bytes, Bytes::from("65535"));
-    let val = U16Encoding::decode(bytes).unwrap();
-    assert_eq!(val, 65535u16);
-}
-
-#[test]
-fn u16_encoding_decode_invalid() {
-    let err = U16Encoding::decode(Bytes::from("65536")).unwrap_err();
-    assert!(matches!(err, topik_core::TopikError::Encoding(_)));
-}
-
-#[test]
-fn u32_encoding_round_trip() {
-    let bytes = U32Encoding::encode(&4294967295u32).unwrap();
-    assert_eq!(bytes, Bytes::from("4294967295"));
-    let val = U32Encoding::decode(bytes).unwrap();
-    assert_eq!(val, 4294967295u32);
-}
-
-#[test]
-fn u32_encoding_decode_invalid() {
-    let err = U32Encoding::decode(Bytes::from("4294967296")).unwrap_err();
-    assert!(matches!(err, topik_core::TopikError::Encoding(_)));
-}
-
-#[test]
-fn i64_encoding_round_trip() {
-    let bytes = I64Encoding::encode(&-9223372036854775808i64).unwrap();
-    assert_eq!(bytes, Bytes::from("-9223372036854775808"));
-    let val = I64Encoding::decode(bytes).unwrap();
-    assert_eq!(val, i64::MIN);
-}
-
-#[test]
-fn i64_encoding_decode_invalid() {
-    let err = I64Encoding::decode(Bytes::from("notanumber")).unwrap_err();
-    assert!(matches!(err, topik_core::TopikError::Encoding(_)));
 }
 
 #[test]

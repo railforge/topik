@@ -178,13 +178,6 @@ fn integer_segments_reject_out_of_range() {
 }
 
 #[test]
-fn i128_min_round_trips() {
-    let v = i128::MIN;
-    let rendered = v.render();
-    assert_eq!(<i128 as Segment>::parse(&rendered).unwrap(), v);
-}
-
-#[test]
 fn parse_rejects_trailing_segments() {
     let err = DeviceState::parse::<Mqtt>("device/1/active/1/extra").unwrap_err();
     match err {

@@ -20,5 +20,5 @@ rumqttc = { version = "0.25", optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
-testcontainers = "0.27"
-testcontainers-modules = { version = "0.15", features = ["mosquitto"] }
+testcontainers = "0.29"
+testcontainers-modules = { version = "0.16", features = ["mosquitto"] }

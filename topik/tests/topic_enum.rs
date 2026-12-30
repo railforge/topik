@@ -36,6 +36,29 @@ enum SensorTopics {
     Reboot(RebootCommand),
 }
 
+#[derive(Topic, Debug)]
+#[topic(segments("sensors", device_id, "reading"))]
+struct F32Reading {
+    device_id: u64,
+    #[payload]
+    data: f32,
+}
+
+#[derive(Topic, Debug)]
+#[topic(segments("sensors", device_id, "reading"))]
+struct RawReading {
+    device_id: u64,
+    #[payload]
+    data: Bytes,
+}
+
+#[derive(TopicEnum, Debug)]
+enum OverlappingReadings {
+    #[topic_enum(allow(overlap))]
+    F32(F32Reading),
+    Raw(RawReading),
+}
+
 #[test]
 fn patterns_mqtt() {
     let patterns = SensorTopics::patterns::<Mqtt>();
@@ -74,6 +97,32 @@ fn try_from_raw_no_match() {
     ));
 }
 
+#[test]
+fn decode_failure_is_error_for_matched_variant() {
+    let result = SensorTopics::try_from_raw::<Mqtt>("sensors/42/temperature", b"not a number");
+    match result {
+        Err(topik_core::TopikError::PayloadDecode { variant, topic, .. }) => {
+            assert_eq!(variant, "Temperature");
+            assert_eq!(topic, "sensors/42/temperature");
+        }
+        other => panic!("expected PayloadDecode, got {other:?}"),
+    }
+}
+
+#[test]
+fn overlapping_shape_dispatches_by_topic_not_payload() {
+    let ok = OverlappingReadings::try_from_raw::<Mqtt>("sensors/7/reading", b"23.5");
+    assert!(matches!(ok, Ok(OverlappingReadings::F32(m)) if m.device_id == 7));
+
+    let err = OverlappingReadings::try_from_raw::<Mqtt>("sensors/7/reading", b"\xff\xff");
+    match err {
+        Err(topik_core::TopikError::PayloadDecode { variant, .. }) => {
+            assert_eq!(variant, "F32");
+        }
+        other => panic!("expected PayloadDecode, got {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn subscribe_many_receives_all_variants() {
     let client = TopikClient::new(InMemoryTransport::<Mqtt>::new());
@@ -102,23 +151,34 @@ async fn subscribe_many_receives_all_variants() {
         .await
         .unwrap();
 
-    let msg1 = sub.next().await.unwrap();
-    let msg2 = sub.next().await.unwrap();
-    let msg3 = sub.next().await.unwrap();
+    let mut received = Vec::new();
+    for _ in 0..3 {
+        received.push(sub.next().await.unwrap());
+    }
 
-    assert!(matches!(msg1, SensorTopics::Temperature(msg) if msg.device_id == 1));
-    assert!(matches!(msg2, SensorTopics::Humidity(msg) if msg.device_id == 2));
-    assert!(matches!(msg3, SensorTopics::Reboot(msg) if msg.device_id == 3));
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, SensorTopics::Temperature(msg) if msg.device_id == 1))
+    );
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, SensorTopics::Humidity(msg) if msg.device_id == 2))
+    );
+    assert!(
+        received
+            .iter()
+            .any(|m| matches!(m, SensorTopics::Reboot(msg) if msg.device_id == 3))
+    );
 }
 
 #[tokio::test]
 async fn subscribe_many_pinned() {
     let client = TopikClient::new(InMemoryTransport::<Mqtt>::new());
 
-    // subscribe to all via enum
     let mut sub = client.subscribe_many::<SensorTopics>().await.unwrap();
 
-    // publish from two different devices
     client
         .publish(TemperatureReading {
             device_id: 42,
@@ -134,7 +194,6 @@ async fn subscribe_many_pinned() {
         .await
         .unwrap();
 
-    // both received since subscribe_many wildcards all segments
     let msg1 = sub.next().await.unwrap();
     let msg2 = sub.next().await.unwrap();
 

@@ -128,3 +128,25 @@ fn derived_topics_compile() {
     assert_eq!(F32Topic::NAME, "F32Topic");
     assert_eq!(BoolTopic::NAME, "BoolTopic");
 }
+
+#[derive(Topic)]
+#[topic(segments("overlapping", "literal"))]
+pub struct LiteralTopic {
+    #[payload]
+    pub data: f32,
+}
+
+#[derive(Topic)]
+#[topic(segments("overlapping", id))]
+pub struct DynamicTopic {
+    pub id: u64,
+    #[payload]
+    pub data: f32,
+}
+
+#[derive(TopicEnum)]
+#[topic_enum(allow(overlap))]
+pub enum OverlappingTopics {
+    Literal(LiteralTopic),
+    Dynamic(DynamicTopic),
+}
